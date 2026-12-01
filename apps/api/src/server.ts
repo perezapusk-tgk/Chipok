@@ -272,7 +272,7 @@ app.post("/api/auth/telegram",async(req)=>({user:await auth(req)}));
 app.get("/api/categories",async()=>({items:(await pool.query("select id,name,slug,parent_id,restricted,age_restriction from categories order by name")).rows}));
 app.get("/api/catalog",async(req)=>{
  const q=z.object({search:z.string().trim().max(100).optional(),categoryId:z.string().uuid().optional(),limit:z.coerce.number().int().min(1).max(50).default(20),offset:z.coerce.number().int().min(0).default(0)}).parse(req.query);
- const values:any[]=[];const where:string[]=[`p.status='published'`,`exists(select 1 from seller_profiles sp where sp.user_id=p.seller_id and ((sp.payment_method='link' and nullif(trim(sp.payment_link),'') is not null) or (sp.payment_method<>'link' and nullif(trim(sp.payment_details),'') is not null)))`];
+ const values:any[]=[];const where:string[]=[`p.status='published'`];
  if(q.search){values.push(`%${q.search}%`);where.push(`(p.title ilike $${values.length} or coalesce(p.description,'') ilike $${values.length})`)}
  if(q.categoryId){values.push(q.categoryId);where.push(`p.category_id=$${values.length}`)}
  const limitParam=values.length+1; const offsetParam=values.length+2; values.push(q.limit,q.offset);
@@ -443,7 +443,7 @@ app.get("/api/seller/payment-settings",async(req)=>{
  return {settings:r.rows[0]||{payment_method:"sbp",payment_details:null,payment_recipient:null,payment_bank:null,payment_link:null}};
 });
 app.put("/api/seller/payment-settings",async(req,reply)=>{
- const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});if(seller.role!=="admin"&&!await activeSellerSubscription(seller.id))return reply.code(402).send({error:"Для работы продавцом нужна активная подписка. Продлите её в профиле."});
+ const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});
  const body=z.object({paymentMethod:z.enum(["sbp","card","link"]),paymentDetails:z.string().trim().max(500).optional().nullable(),paymentRecipient:z.string().trim().max(120).optional().nullable(),paymentBank:z.string().trim().max(120).optional().nullable(),paymentLink:z.string().trim().url().max(500).refine(v=>v.startsWith("https://"),"Ссылка оплаты должна использовать HTTPS").optional().nullable()}).parse(req.body);
  if(body.paymentMethod==="link"&&!body.paymentLink)return reply.code(400).send({error:"Добавьте ссылку на оплату"});
  if(body.paymentMethod!=="link"&&!body.paymentDetails)return reply.code(400).send({error:"Добавьте номер телефона СБП или номер карты"});
@@ -510,7 +510,7 @@ app.get("/api/admin/platform-balance",async(req,reply)=>{
 });
 
 app.post("/api/seller/payouts",async(req,reply)=>{
- const seller=await auth(req); if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});if(seller.role!=="admin"&&!await activeSellerSubscription(seller.id))return reply.code(402).send({error:"Для работы продавцом нужна активная подписка. Продлите её в профиле."});
+ const seller=await auth(req); if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});
  const body=z.object({amountMinor:z.number().int().positive(),currency:z.string().length(3).default("RUB")}).parse(req.body);
  const result=await withTransaction(async(c)=>{
   await c.query("select id from users where id=$1 for update",[seller.id]);
@@ -532,21 +532,13 @@ app.get("/api/seller/payouts",async(req)=>{
 app.post("/api/seller/onboard",async(req,reply)=>{
  const user=await auth(req);
  if(user.role==="admin")return {seller:true,role:"admin",active:true};
- const body=z.object({storeName:z.string().trim().min(2).max(100),description:z.string().trim().max(1000).optional(),plan:z.enum(["start","standard","plus"]).default("start"),promoCode:z.string().trim().max(32).optional()}).parse(req.body);
- const plan=SELLER_PLANS[body.plan];
- const request=await withTransaction(async(c)=>{
+ const body=z.object({storeName:z.string().trim().min(2).max(100),description:z.string().trim().max(1000).optional()}).parse(req.body);
+ await withTransaction(async(c)=>{
   await c.query("insert into seller_profiles(user_id,display_name,description) values($1,$2,$3) on conflict(user_id) do update set display_name=excluded.display_name,description=excluded.description",[user.id,body.storeName,body.description||null]);
   await c.query("insert into stores(seller_id,name,description) values($1,$2,$3) on conflict(seller_id) do update set name=excluded.name,description=excluded.description",[user.id,body.storeName,body.description||null]);
-  const pending=(await c.query("select id,status,plan,amount_minor,promo_code from seller_subscriptions where user_id=$1 and status='pending' order by created_at desc limit 1 for update",[user.id])).rows[0];
-  if(pending)return pending;
-  let amount:number=plan.price; let promoCode:string|null=null;
-  if(body.promoCode?.toUpperCase()==="START99"){
-   const promo=(await c.query("select * from seller_subscription_promotions where code='START99' and active=true and redeemed_count<max_redemptions for update")).rows[0];
-   if(promo){amount=Number(promo.discount_amount_minor);promoCode="START99";await c.query("update seller_subscription_promotions set redeemed_count=redeemed_count+1 where code='START99'");}
-  }
-  return (await c.query("insert into seller_subscriptions(user_id,plan,status,amount_minor,promo_code,payment_method) values($1,$2,'pending',$3,$4,'bank_transfer') returning id,status,plan,amount_minor,promo_code",[user.id,body.plan,amount,promoCode])).rows[0];
+  await c.query("update users set role='seller',updated_at=now() where id=$1",[user.id]);
  });
- return {seller:false,role:user.role,subscription:request,paymentDetails:process.env.SELLER_SUBSCRIPTION_PAYMENT_DETAILS||null,supportUrl:process.env.SELLER_SUBSCRIPTION_SUPPORT_URL||null};
+ return {seller:true,role:"seller",active:true};
 });
 app.get("/api/seller/subscription",async(req)=>{const user=await auth(req);const r=await pool.query("select id,plan,status,amount_minor,promo_code,starts_at,expires_at,created_at from seller_subscriptions where user_id=$1 order by created_at desc limit 1",[user.id]);return {subscription:r.rows[0]||null,paymentDetails:process.env.SELLER_SUBSCRIPTION_PAYMENT_DETAILS||null};});
 app.get("/api/admin/subscriptions",async(req,reply)=>{const admin=await auth(req);if(admin.role!=="admin")return reply.code(403).send({error:"Forbidden"});const r=await pool.query("select ss.id,ss.user_id,ss.plan,ss.status,ss.amount_minor,ss.promo_code,ss.created_at,u.first_name,u.username,sp.display_name from seller_subscriptions ss join users u on u.id=ss.user_id left join seller_profiles sp on sp.user_id=ss.user_id where ss.status='pending' order by ss.created_at asc");return {items:r.rows};});
@@ -571,7 +563,7 @@ app.get("/api/chat/threads",async(req)=>{const user=await auth(req);const r=awai
 app.get("/api/chat/threads/:id/messages",async(req,reply)=>{const user=await auth(req);const id=z.string().uuid().parse((req.params as any).id);const t=(await pool.query("select * from chat_threads where id=$1 and (buyer_id=$2 or seller_id=$2)",[id,user.id])).rows[0];if(!t)return reply.code(404).send({error:"Thread not found"});const r=await pool.query("select id,sender_id,body,created_at from chat_messages where thread_id=$1 order by created_at asc",[id]);return {thread:t,messages:r.rows};});
 app.post("/api/chat/threads/:id/messages",async(req,reply)=>{const user=await auth(req);const id=z.string().uuid().parse((req.params as any).id);const body=z.object({body:z.string().trim().min(1).max(4000)}).parse(req.body);const t=(await pool.query("select * from chat_threads where id=$1 and (buyer_id=$2 or seller_id=$2)",[id,user.id])).rows[0];if(!t)return reply.code(404).send({error:"Thread not found"});const m=(await pool.query("insert into chat_messages(thread_id,sender_id,body) values($1,$2,$3) returning id,sender_id,body,created_at",[id,user.id,body.body])).rows[0];const recipient=user.id===t.buyer_id?t.seller_id:t.buyer_id;await pool.query("insert into notifications(user_id,type,title,body) values($1,'chat_message','Новое сообщение',$2)",[recipient,body.body.slice(0,180)]);return reply.code(201).send({message:m});});
 
-app.post("/api/chat/threads/:id/offers",async(req,reply)=>{const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});if(seller.role!=="admin"&&!await activeSellerSubscription(seller.id))return reply.code(402).send({error:"Для работы продавцом нужна активная подписка. Продлите её в профиле."});const id=z.string().uuid().parse((req.params as any).id);const body=z.object({productId:z.string().uuid().optional(),title:z.string().trim().min(2).max(120),priceMinor:z.number().int().positive(),currency:z.string().length(3).default("RUB"),quantity:z.number().int().min(1).max(100),fulfillmentType:z.enum(["meeting","pickup"]).default("pickup"),expiresAt:z.string().datetime().optional()}).parse(req.body);const t=(await pool.query("select * from chat_threads where id=$1 and seller_id=$2",[id,seller.id])).rows[0];if(!t)return reply.code(404).send({error:"Thread not found"});const offer=(await pool.query("insert into offers(thread_id,seller_id,buyer_id,product_id,title,price_minor,currency,quantity,fulfillment_type,expires_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *",[id,seller.id,t.buyer_id,body.productId||null,body.title,body.priceMinor,body.currency.toUpperCase(),body.quantity,body.fulfillmentType,body.expiresAt||null])).rows[0];await pool.query("insert into notifications(user_id,type,title,body) values($1,'offer','Новое предложение',$2)",[t.buyer_id,body.title]);return reply.code(201).send({offer});});
+app.post("/api/chat/threads/:id/offers",async(req,reply)=>{const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});const id=z.string().uuid().parse((req.params as any).id);const body=z.object({productId:z.string().uuid().optional(),title:z.string().trim().min(2).max(120),priceMinor:z.number().int().positive(),currency:z.string().length(3).default("RUB"),quantity:z.number().int().min(1).max(100),fulfillmentType:z.enum(["meeting","pickup"]).default("pickup"),expiresAt:z.string().datetime().optional()}).parse(req.body);const t=(await pool.query("select * from chat_threads where id=$1 and seller_id=$2",[id,seller.id])).rows[0];if(!t)return reply.code(404).send({error:"Thread not found"});const offer=(await pool.query("insert into offers(thread_id,seller_id,buyer_id,product_id,title,price_minor,currency,quantity,fulfillment_type,expires_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *",[id,seller.id,t.buyer_id,body.productId||null,body.title,body.priceMinor,body.currency.toUpperCase(),body.quantity,body.fulfillmentType,body.expiresAt||null])).rows[0];await pool.query("insert into notifications(user_id,type,title,body) values($1,'offer','Новое предложение',$2)",[t.buyer_id,body.title]);return reply.code(201).send({offer});});
 app.get("/api/chat/offers",async(req)=>{const user=await auth(req);const r=await pool.query("select * from offers where buyer_id=$1 or seller_id=$1 order by created_at desc",[user.id]);return {items:r.rows};});
 app.post("/api/chat/offers/:id/accept",async(req,reply)=>{const buyer=await auth(req);const id=z.string().uuid().parse((req.params as any).id);const offer=(await pool.query("select * from offers where id=$1 and buyer_id=$2 and status='pending' and (expires_at is null or expires_at>now())",[id,buyer.id])).rows[0];if(!offer)return reply.code(404).send({error:"Offer not found or expired"});if(!offer.product_id)return reply.code(400).send({error:"Offer is missing product"});const order=await withTransaction(async(c)=>{
  const currentOffer=(await c.query("select * from offers where id=$1 and buyer_id=$2 and status='pending' and (expires_at is null or expires_at>now()) for update",[id,buyer.id])).rows[0];
@@ -732,7 +724,7 @@ app.get("/api/seller/products",async(req)=>{
  return {items:r.rows};
 });
 app.patch("/api/seller/products/:id",async(req,reply)=>{
- const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});if(seller.role!=="admin"&&!await activeSellerSubscription(seller.id))return reply.code(402).send({error:"Для работы продавцом нужна активная подписка. Продлите её в профиле."});
+ const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});
  const id=z.string().uuid().parse((req.params as any).id);
  const body=z.object({title:z.string().trim().min(2).max(120),description:z.string().trim().max(5000).optional(),priceMinor:z.number().int().positive(),categoryId:z.string().uuid().optional(),stock:z.number().int().min(0).max(100000),fulfillmentType:z.enum(["meeting","pickup"]).default("pickup"),imageUrl:z.string().max(2_800_000).refine(v=>v.startsWith("data:image/")||v.startsWith("https://"),"Invalid image URL").optional()}).parse(req.body);
  const updated=await withTransaction(async(c)=>{
@@ -748,7 +740,7 @@ app.patch("/api/seller/products/:id",async(req,reply)=>{
  return {ok:true};
 });
 app.delete("/api/seller/products/:id",async(req,reply)=>{
- const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});if(seller.role!=="admin"&&!await activeSellerSubscription(seller.id))return reply.code(402).send({error:"Для работы продавцом нужна активная подписка. Продлите её в профиле."});
+ const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});
  const id=z.string().uuid().parse((req.params as any).id);
  const result=await withTransaction(async(c)=>{
   const p=(await c.query("select id,status from products where id=$1 and seller_id=$2 for update",[id,seller.id])).rows[0];
@@ -770,14 +762,9 @@ app.get("/api/images/search",async(req,reply)=>{
  }catch{return reply.code(502).send({error:"Поиск изображений временно недоступен"});}
 });
 app.post("/api/seller/products",async(req,reply)=>{
- const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});if(seller.role!=="admin"&&!await activeSellerSubscription(seller.id))return reply.code(402).send({error:"Для работы продавцом нужна активная подписка. Продлите её в профиле."});
+ const seller=await auth(req);if(seller.role!=="seller"&&seller.role!=="admin")return reply.code(403).send({error:"Seller access required"});
  const reliability=await pool.query("select reliability_score from seller_profiles where user_id=$1",[seller.id]);
  const reliabilityScore=Number(reliability.rows[0]?.reliability_score ?? 0);
- const planInfo=await sellerPlanLimits(seller.id);
- if(seller.role!=="admin"&&planInfo&&Number.isFinite(planInfo.maxProducts)){
-  const count=Number((await pool.query("select count(*) as count from products where seller_id=$1 and status<>'archived'",[seller.id])).rows[0]?.count||0);
-  if(count>=planInfo.maxProducts)return reply.code(402).send({error:`Лимит тарифа «${planInfo.plan}»: ${planInfo.maxProducts} активных товаров. Перейдите на более высокий тариф.`});
- }
  if(reliabilityLevel(reliabilityScore)==="blocked")return reply.code(403).send({error:"Публикация товаров заблокирована из-за низкой надёжности продавца"});
  const body=z.object({title:z.string().trim().min(2).max(120),description:z.string().trim().max(5000).optional(),priceMinor:z.number().int().positive(),currency:z.string().length(3).default("RUB"),categoryId:z.string().uuid().optional(),stock:z.number().int().min(0).max(100000),fulfillmentType:z.enum(["meeting","pickup"]).default("pickup"),imageUrl:z.string().refine(v=>v.startsWith("data:image/")||v.startsWith("https://"),"Invalid image URL").optional()}).parse(req.body);
  const slug=body.title.toLowerCase().replace(/[^a-zа-я0-9]+/gi,"-").replace(/^-|-$/g,"")+"-"+randomUUID().slice(0,8);
