@@ -923,3 +923,10 @@ body{overflow-x:hidden!important;overscroll-behavior-x:none!important}
   .bottom-nav-v6 .nav.active .nav-v6-icon{width:34px!important;height:34px!important}
   .bottom-nav-v6 .nav-v6-label{font-size:8px!important}
 }
+
+
+/* Nookly v12 — clean line icons instead of emoji stickers */
+.bottom-nav-v6 .nav-v6-icon{color:#24323a!important;font-family:inherit!important;font-size:0!important;font-weight:400!important}
+.bottom-nav-v6 .nav-v6-icon svg{width:20px!important;height:20px!important;display:block!important;overflow:visible!important}
+.bottom-nav-v6 .nav.active .nav-v6-icon{color:#182126!important}
+@media(max-width:380px){.bottom-nav-v6 .nav-v6-icon svg{width:18px!important;height:18px!important}}
