@@ -74,3 +74,51 @@ main.shell>*:not(.bottom-nav-v6){animation:nooklyIn .38s cubic-bezier(.2,.8,.2,1
 .section-all span{margin-left:3px}
 .section-head-v2{margin-bottom:9px}
 @media(max-width:380px){.home-v3-heading h1{font-size:26px}.home-v3-cats{gap:4px}.home-cat-icon{width:35px;height:35px;border-radius:12px}.featured-v3{height:185px}}
+
+/* Nookly V4 — premium marketplace layout */
+.shell{padding-bottom:96px}
+.home-v4{margin:8px 0 7px}
+.home-v4-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:3px 2px 7px}
+.home-v4-kicker{display:block;color:#8f55ff;font-size:7px;font-weight:900;letter-spacing:.2em;margin-bottom:5px}
+.home-v4-top h1{margin:0;font-size:30px;line-height:1;letter-spacing:-.06em;font-weight:850}
+.home-v4-top p{margin:7px 0 0;color:#7f818d;font-size:9px;line-height:1.35}
+.home-v4-digital{flex:0 0 auto;height:34px;padding:0 11px;border:1px solid rgba(143,85,255,.2);border-radius:11px;background:rgba(143,85,255,.08);color:#c09bff;font-size:8px;font-weight:800}
+.home-v4-digital span{margin-right:5px;font-size:11px}
+.chips-home{margin-top:5px;margin-bottom:12px}
+.chips-home .chip{padding:9px 13px;border-radius:12px;font-size:8px}
+.chips-home .chip.active{background:#f1eef7;color:#17121f;border-color:#f1eef7;box-shadow:none}
+.featured-v4{position:relative;width:100%;height:188px;overflow:hidden;padding:0;border:1px solid rgba(255,255,255,.09);border-radius:21px;background:#14151b;text-align:left;box-shadow:0 18px 48px rgba(0,0,0,.32);margin-bottom:4px}
+.featured-v4 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.featured-v4-overlay{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,8,11,.86),rgba(8,8,11,.36) 55%,rgba(8,8,11,.06)),linear-gradient(0deg,rgba(8,8,11,.66),transparent 58%)}
+.featured-v4-content{position:absolute;left:15px;bottom:14px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;max-width:68%}
+.featured-v4-content small{color:#b995ff;font-size:7px;font-weight:900;letter-spacing:.16em;margin-bottom:5px}
+.featured-v4-content strong{font-size:15px;line-height:1.18;color:#fff;letter-spacing:-.03em}
+.featured-v4-content b{margin-top:5px;color:#fff;font-size:19px;letter-spacing:-.045em}
+.featured-v4-content i{margin-top:8px;padding:7px 10px;border-radius:9px;background:#f7f5fa;color:#19141f;font-size:8px;font-weight:850;font-style:normal}
+.featured-v4-content em{font-style:normal;color:#7b3fe9;margin-left:6px}
+.section-head-v2{margin-top:17px}
+.section-head-v2 h2{font-size:19px;letter-spacing:-.045em}
+.section-head-v2>div>span{font-size:6.5px}
+.product-card-v2 .product-card-image{height:178px}
+.product-card-v2 .product-card-body{padding:10px 11px 11px}
+.product-card-v2 h3{font-size:11px;min-height:29px}
+.product-card-v2 .product-card-footer strong{font-size:15px}
+.digital-showcase{margin-top:8px}
+.digital-showcase h2{font-size:28px}
+.digital-pills span{font-size:8px;padding:7px 9px}
+.empty-state{min-height:130px;align-content:center}
+.profile-page{padding:8px 1px 0}
+.profile-card{padding:15px;border-radius:20px}
+.profile-card>.row{padding:1px 1px 3px}
+.menu{gap:6px;margin-top:12px}
+.menu button{min-height:52px;padding:12px 13px;border-radius:13px;font-size:11px}
+.menu button span:last-child{color:#7d7f8b}
+.bottom-nav-v7{bottom:8px}
+@media(max-width:380px){
+ .home-v4-top h1{font-size:27px}
+ .home-v4-top p{font-size:8px}
+ .home-v4-digital{height:32px}
+ .featured-v4{height:174px}
+ .product-card-v2 .product-card-image{height:160px}
+ .section-head-v2 h2{font-size:18px}
+}
