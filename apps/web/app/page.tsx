@@ -61,6 +61,12 @@ export default function Home(){
   </section>}
   <label className="search market-search search-v2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.8"/><path d="m16.2 16.2 4.2 4.2"/></svg><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Что ищем сегодня?"/><span className="search-kbd">⌘ K</span></label>
   <div className={"chips "+(tab==="home"?"chips-home":"")}>{(tab==="digital"?["Все Digital",...digitalCategories]:tab==="home"?["Все","Дом","Еда","Одежда","Электроника"]:categoryNames).map(c=><button key={c} className={"chip "+((tab==="digital"?(c==="Все Digital"?(cat==="Все"):cat===c):cat===c)?"active":"")} onClick={()=>{if(tab==="digital"){setCat(c==="Все Digital"?"Все":c)}else {setCat(c);if(tab==="home"&&c!=="Все")setTab("catalog")}}}>{c}</button>)}</div>
+  {tab==="home"&&items[0]&&<button className="featured-v4" onClick={()=>setSelected(items[0])}>
+    <img src={items[0].image||items[0].image_url||logo()} alt="" onError={e=>{e.currentTarget.src=logo()}}/>
+    <span className="featured-v4-overlay"/>
+    <span className="featured-v4-content"><small>ВЫБОР NOOKLY</small><strong>{items[0].title}</strong><b>{money(Number(items[0].price_minor??0),items[0].currency)}</b><i>Смотреть <em>↗</em></i></span>
+  </button>}
+
   {tab==="digital"&&<section className="digital-showcase"><div className="digital-glow"/><div className="digital-showcase-top"><span>NOOKLY / DIGITAL</span><b>✦</b></div><h2>Сервисы,<br/><em>которые нужны.</em></h2><p>Подписки, VPN, музыка, игры и софт — в формате обычных товаров.</p><div className="digital-pills"><span>Premium</span><span>VPN</span><span>Music</span><span>Games</span></div></section>}<div className="section-head section-head-v2"><div><span className="section-kicker">{tab==="digital"?"NOOKLY / DIGITAL":tab==="home"?"POPULAR NOW":"MARKET"}</span><h2>{tab==="digital"?"Выбирай":tab==="home"&&!q&&cat==="Все"?"Популярное сейчас":cat}</h2></div><button className="section-all" onClick={()=>setTab(tab==="digital"?"digital":"catalog")}>Все <span>↗</span></button></div>
 }
 }
